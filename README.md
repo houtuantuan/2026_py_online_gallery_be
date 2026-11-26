@@ -15,6 +15,12 @@ python run.py
 
 For later sessions, activate `.venv` and run `python run.py` from the project directory. The development server reloads when you save Python changes.
 
+## Read from MongoDB
+
+The gallery listing, title search, and detail endpoints use sample paintings when no `DB_CONNECTION_STRING` is set. To use a staging MongoDB database, add its connection string to your local `.env` and run `python run.py --mongo`. See `.env.example` for the format. The app reads from `paintings2` in the database named in the URI. Set `DB_NAME` if you need to override that name. When neither is specified, the default database is `test`.
+
+Start with `GET /gallery?limit=2`, then copy an `_id` from the response and try `GET /gallery/{painting_id}` in the interactive docs. MongoDB IDs are returned as strings so React can put them in URLs.
+
 Run `curl -i http://127.0.0.1:4000/` from another terminal. Expect HTTP 200 and the body `Hello World!`. Interactive API documentation is available at http://127.0.0.1:4000/docs.
 
 ## Lesson 1 · From Express to FastAPI
