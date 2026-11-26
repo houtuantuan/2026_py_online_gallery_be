@@ -29,6 +29,8 @@ In Express, `app.get('/', handler)` registers a handler for GET requests to the 
 
 In `run.py`, `gallery_api.main:app` tells Uvicorn to import `gallery_api/main.py` and serve its `app` object.
 
+The route handlers live in `gallery_api/routes.py`. They use `@router.get(...)` and `@router.post(...)`, and `main.py` attaches them to the app with `app.include_router(router)`.
+
 Try changing the greeting locally, saving the file, and inspecting the response with curl. Restore the original greeting and check that the response matches again.
 
 ## Rebuild milestones
