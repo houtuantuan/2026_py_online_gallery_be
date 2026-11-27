@@ -63,6 +63,26 @@ The route handlers live in `gallery_api/controllers/`, in `gallery.py`, `account
 
 Try changing the greeting locally, saving the file, and inspecting the response with curl. Restore the original greeting and check that the response matches again.
 
+## Try Gemini embeddings
+
+To try Gemini embeddings with three sample paintings, set `GEMINI_API_KEY` in your local `.env`, then run:
+
+```sh
+python -m gallery_api.embedding_demo "a quiet scene beside water"
+```
+
+The demo sends the query and three sample descriptions to Gemini. Python compares the returned vectors and prints the titles ranked by cosine similarity.
+
+To precompute vectors for the MongoDB catalog, set `DB_CONNECTION_STRING` and `GEMINI_API_KEY`, then run:
+
+```sh
+python -m gallery_api.backfill_embeddings
+```
+
+Use `--limit 5` to process up to five new or changed paintings. The command sends public artwork metadata to Gemini and saves one vector per painting in `painting_embeddings`. Rerunning it skips unchanged text for the same model, including batches saved before an interruption.
+
+The backfill retries when Gemini reports a per-minute quota limit. If it reports a daily quota limit, rerun the same command after the quota resets.
+
 ## Rebuild milestones
 
 1. Capture the Express contract and port the first route. Source inspection confirmed that the React frontend uses `itemOffset`, `limit`, and both year bounds for browsing, and MongoDB `_id` for detail and like lookups. Staging checks still need to confirm response fields, pagination edge cases, and browser behavior.
