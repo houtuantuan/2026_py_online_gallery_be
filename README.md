@@ -21,9 +21,13 @@ The gallery listing, title search, and detail endpoints use sample paintings whe
 
 Start with `GET /gallery?limit=2`, then copy an `_id` from the response and try `GET /gallery/{painting_id}` in the interactive docs. MongoDB IDs are returned as strings so React can put them in URLs.
 
+Gallery listing and search hide paintings with no image URL or with all stored image URLs confirmed unavailable. Run `python -m gallery_api.check_images` to check the catalog. Add `--apply` to update availability flags. The check uses HTTP HEAD and keeps paintings with inconclusive results visible unless an earlier check already marked them unavailable.
+
 ## Sign in with a staging account
 
 Set `JWT_SECRET` in your local `.env` to a random secret of at least 32 bytes. To generate a secret for staging, run `python -c 'import secrets; print(secrets.token_urlsafe(32))'`. Start with `python run.py --mongo`, then try `POST /auth/signin` in `/docs` using an existing staging account. Successful sign-in returns a token that expires after one hour.
+
+Sign-in and signup return the JWT in the JSON response. React sends it in the `Authorization: Bearer <token>` header on protected requests. A future improvement is to use a server-set `HttpOnly` cookie for authentication.
 
 To create a staging account with `POST /auth/signup`, use a disposable or staging database. Check the `users` collection for existing duplicate or missing emails before adding the unique index. In a MongoDB shell connected to that database, run:
 
@@ -32,6 +36,20 @@ db.users.createIndex({ email: 1 }, { unique: true })
 ```
 
 Then open `/docs` and submit `firstName`, `lastName`, `email`, and `password`. Signup returns a token on success and HTTP 409 if the email is already in use.
+
+## Save likes in staging
+
+Run `python -m gallery_api.audit` from the project directory to inspect the database configured in `.env`. The audit reports counts, index names, and Met ID types without printing user emails or changing documents.
+
+Before enabling new likes, check `usersTaste` for duplicate or missing `(userId, paintingId)` pairs. After resolving them, create the compound unique index in the staging database:
+
+```js
+db.usersTaste.createIndex({ userId: 1, paintingId: 1 }, { unique: true })
+```
+
+Authorize with a token in `/docs`. Send `paintingId`, `paintingTitle`, `paintingUrl`, and `liked: true` to `POST /users/like` to save a like. Send the same `paintingId` and `liked: false` to remove it. Verify the result with `GET /users/like`.
+
+Saving likes and `DELETE /auth/me` require a MongoDB deployment that supports transactions, such as a replica set. Test deletion with a disposable account. It removes the account and its saved likes together. Coordinate cutover so the legacy backend no longer writes likes, since only the Python backend participates in this transaction protocol.
 
 Run `curl -i http://127.0.0.1:4000/` from another terminal. Expect HTTP 200 and the body `Hello World!`. Interactive API documentation is available at http://127.0.0.1:4000/docs.
 

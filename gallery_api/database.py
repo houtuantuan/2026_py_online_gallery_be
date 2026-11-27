@@ -6,6 +6,18 @@ from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool
 
 
+def connect_database(uri: str):
+    client = MongoClient(uri, timeoutMS=5000, tz_aware=True)
+    try:
+        name = getenv("DB_NAME")
+        database = client[name] if name else client.get_default_database("test")
+        client.admin.command("ping")
+        return client, database
+    except BaseException:
+        client.close()
+        raise
+
+
 @asynccontextmanager
 async def lifespan(app):
     app.state.paintings = None
@@ -16,19 +28,8 @@ async def lifespan(app):
         yield
         return
 
-    def connect():
-        client = MongoClient(uri, timeoutMS=5000, tz_aware=True)
-        try:
-            name = getenv("DB_NAME")
-            database = client[name] if name else client.get_default_database("test")
-            client.admin.command("ping")
-            return client, database
-        except BaseException:
-            client.close()
-            raise
-
     try:
-        client, database = await run_in_threadpool(connect)
+        client, database = await run_in_threadpool(connect_database, uri)
     except (PyMongoError, ValueError):
         raise RuntimeError("MongoDB startup failed. Check the connection settings.") from None
 

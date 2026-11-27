@@ -15,6 +15,21 @@ REDIRECTS = {301, 302, 303, 307, 308}
 
 
 def fetch_image(url: str) -> tuple[bytes, str]:
+    return _request_image(url, check_only=False)
+
+
+def image_available(url: str) -> bool | None:
+    """Return None if the host did not give a definitive answer."""
+    try:
+        _request_image(url, check_only=True)
+    except HTTPException as error:
+        if error.status_code in (404, 410, 415):
+            return False
+        return None
+    return True
+
+
+def _request_image(url: str, *, check_only: bool) -> tuple[bytes, str]:
     allowed_hosts = {
         host.strip().lower()
         for host in getenv("IMAGE_HOSTS", "images.metmuseum.org").split(",")
@@ -52,7 +67,8 @@ def fetch_image(url: str) -> tuple[bytes, str]:
                 with context.wrap_socket(raw, server_hostname=host) as secure:
                     connection.sock = secure
                     path = urlunsplit(("", "", target.path or "/", target.query, ""))
-                    connection.request("GET", path, headers={"Accept": "image/*"})
+                    method = "HEAD" if check_only else "GET"
+                    connection.request(method, path, headers={"Accept": "image/*"})
                     secure.settimeout(remaining(deadline))
                     response = connection.getresponse()
                     if response.status in REDIRECTS and response.getheader("Location"):
@@ -60,6 +76,13 @@ def fetch_image(url: str) -> tuple[bytes, str]:
                         continue
 
                     image_type = response.headers.get_content_type()
+                    if check_only:
+                        if response.status in (404, 410):
+                            raise HTTPException(response.status, "Image no longer available")
+                        if response.status == 200:
+                            if image_type not in IMAGE_TYPES or response.getheader("Content-Length") == "0":
+                                raise HTTPException(415, "Upstream did not return an image")
+                            return b"", image_type
                     if response.status != 200 or image_type not in IMAGE_TYPES:
                         raise HTTPException(502, "Upstream did not return a supported image")
 

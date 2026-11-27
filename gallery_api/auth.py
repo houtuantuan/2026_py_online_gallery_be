@@ -1,8 +1,6 @@
-import json
 from datetime import datetime, timedelta, timezone
 from os import getenv
 from typing import Annotated
-from urllib.parse import parse_qs
 
 import bcrypt
 import jwt
@@ -23,40 +21,6 @@ class SignInCredentials(BaseModel):
 class SignUpCredentials(SignInCredentials):
     firstName: str = Field(min_length=1)
     lastName: str = Field(min_length=1)
-
-
-async def read_credentials[T: SignInCredentials](request: Request, model: type[T]) -> T:
-    body = bytearray()
-    async for chunk in request.stream():
-        if len(body) + len(chunk) > 8192:
-            raise HTTPException(413, "Account request is too large")
-        body.extend(chunk)
-
-    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
-    try:
-        if content_type == "application/json":
-            data = json.loads(body)
-        elif content_type == "application/x-www-form-urlencoded":
-            fields = parse_qs(body.decode("utf-8"), keep_blank_values=True)
-            data = {key: values[0] for key, values in fields.items()}
-        else:
-            raise HTTPException(415, "Expected JSON or form data")
-        return model.model_validate(data)
-    except (ValueError, RecursionError):
-        fields = ", ".join(model.model_fields)
-        raise HTTPException(400, f"Expected nonempty fields: {fields}") from None
-
-
-def account_request_schema(model: type[SignInCredentials]) -> dict:
-    return {
-        "requestBody": {
-            "required": True,
-            "content": {
-                media_type: {"schema": model.model_json_schema()}
-                for media_type in ("application/json", "application/x-www-form-urlencoded")
-            },
-        },
-    }
 
 
 def create_token(user_id, secret: str) -> dict[str, str]:

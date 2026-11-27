@@ -14,6 +14,14 @@ from gallery_api.images import fetch_image
 
 router = APIRouter()
 
+VISIBLE_PAINTINGS = {
+    "_imageUnavailable": {"$ne": True},
+    "$or": [
+        {"primaryImage": {"$type": "string", "$regex": r"\S"}},
+        {"primaryImageSmall": {"$type": "string", "$regex": r"\S"}},
+    ],
+}
+
 
 async def database_error(request: Request, exc: PyMongoError):
     return JSONResponse(status_code=503, content={"detail": "Gallery database unavailable"})
@@ -52,7 +60,7 @@ def list_paintings(
 ) -> list[dict[str, Any]]:
     collection = request.app.state.paintings
     if collection is not None:
-        filters = {}
+        filters = dict(VISIBLE_PAINTINGS)
         if begin_year is not None and end_year is not None:
             filters["objectBeginDate"] = {"$gte": begin_year, "$lt": end_year}
         page = collection.find(filters).sort("_id", 1).skip(item_offset).limit(limit)
@@ -75,7 +83,9 @@ def list_paintings(
 def search_paintings(request: Request, q: str) -> list[dict[str, Any]]:
     collection = request.app.state.paintings
     if collection is not None:
-        matches = collection.find({"title": {"$regex": escape(q), "$options": "i"}})
+        matches = collection.find({
+            **VISIBLE_PAINTINGS, "title": {"$regex": escape(q), "$options": "i"},
+        })
         return [public_painting(document) for document in matches]
 
     search_text = q.casefold()
