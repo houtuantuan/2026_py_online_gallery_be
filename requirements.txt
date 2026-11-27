@@ -3,3 +3,5 @@ uvicorn==0.54.0
 pymongo==4.20.2
 python-dotenv==1.2.4
 certifi==2026.11.20
+bcrypt==5.0.0
+PyJWT==2.15.1

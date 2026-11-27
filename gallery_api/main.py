@@ -4,8 +4,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pymongo.errors import PyMongoError
 
+from gallery_api.controllers.accounts import router as auth_router
+from gallery_api.controllers.gallery import database_error
+from gallery_api.controllers.gallery import router as gallery_router
+from gallery_api.controllers.likes import router as likes_router
 from gallery_api.database import lifespan
-from gallery_api.routes import database_error, router
 
 app = FastAPI(title="Online Gallerie", lifespan=lifespan)
 app.add_middleware(
@@ -16,7 +19,9 @@ app.add_middleware(
         if origin.strip()
     ],
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 app.add_exception_handler(PyMongoError, database_error)
-app.include_router(router)
+app.include_router(gallery_router)
+app.include_router(auth_router)
+app.include_router(likes_router)

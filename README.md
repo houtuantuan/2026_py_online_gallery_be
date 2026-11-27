@@ -21,6 +21,18 @@ The gallery listing, title search, and detail endpoints use sample paintings whe
 
 Start with `GET /gallery?limit=2`, then copy an `_id` from the response and try `GET /gallery/{painting_id}` in the interactive docs. MongoDB IDs are returned as strings so React can put them in URLs.
 
+## Sign in with a staging account
+
+Set `JWT_SECRET` in your local `.env` to a random secret of at least 32 bytes. To generate a secret for staging, run `python -c 'import secrets; print(secrets.token_urlsafe(32))'`. Start with `python run.py --mongo`, then try `POST /auth/signin` in `/docs` using an existing staging account. Successful sign-in returns a token that expires after one hour.
+
+To create a staging account with `POST /auth/signup`, use a disposable or staging database. Check the `users` collection for existing duplicate or missing emails before adding the unique index. In a MongoDB shell connected to that database, run:
+
+```js
+db.users.createIndex({ email: 1 }, { unique: true })
+```
+
+Then open `/docs` and submit `firstName`, `lastName`, `email`, and `password`. Signup returns a token on success and HTTP 409 if the email is already in use.
+
 Run `curl -i http://127.0.0.1:4000/` from another terminal. Expect HTTP 200 and the body `Hello World!`. Interactive API documentation is available at http://127.0.0.1:4000/docs.
 
 ## Lesson 1 · From Express to FastAPI
@@ -29,7 +41,7 @@ In Express, `app.get('/', handler)` registers a handler for GET requests to the 
 
 In `run.py`, `gallery_api.main:app` tells Uvicorn to import `gallery_api/main.py` and serve its `app` object.
 
-The route handlers live in `gallery_api/routes.py`. They use `@router.get(...)` and `@router.post(...)`, and `main.py` attaches them to the app with `app.include_router(router)`.
+The route handlers live in `gallery_api/controllers/`, in `gallery.py`, `accounts.py`, and `likes.py`. Each file defines a router, and `main.py` attaches those routers with `app.include_router(...)`.
 
 Try changing the greeting locally, saving the file, and inspecting the response with curl. Restore the original greeting and check that the response matches again.
 
