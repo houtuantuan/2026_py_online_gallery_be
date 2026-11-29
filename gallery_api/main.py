@@ -8,9 +8,12 @@ from gallery_api.controllers.accounts import router as auth_router
 from gallery_api.controllers.gallery import database_error
 from gallery_api.controllers.gallery import router as gallery_router
 from gallery_api.controllers.likes import router as likes_router
+from gallery_api.controllers.semantic_search import VectorCache
+from gallery_api.controllers.semantic_search import router as semantic_search_router
 from gallery_api.database import lifespan
 
 app = FastAPI(title="Online Gallerie", lifespan=lifespan)
+app.state.semantic_vectors = VectorCache()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -20,8 +23,10 @@ app.add_middleware(
     ],
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Content-Type", "Authorization"],
+    expose_headers=["X-Search-Mode"],
 )
 app.add_exception_handler(PyMongoError, database_error)
+app.include_router(semantic_search_router)
 app.include_router(gallery_router)
 app.include_router(auth_router)
 app.include_router(likes_router)

@@ -83,6 +83,8 @@ Use `--limit 5` to process up to five new or changed paintings. The command send
 
 The backfill retries when Gemini reports a per-minute quota limit. If it reports a daily quota limit, rerun the same command after the quota resets.
 
+Set `SEMANTIC_SEARCH_ENABLED=1` in `.env` and start the server with `python run.py --mongo` to try `GET /gallery/semantic-search?q=river+landscape&limit=5` in `/docs`. The route ranks visible paintings with saved vectors and falls back to title search when semantic matching is unavailable. The `X-Search-Mode` response header reports `semantic` or `title`.
+
 ## Rebuild milestones
 
 1. Capture the Express contract and port the first route. Source inspection confirmed that the React frontend uses `itemOffset`, `limit`, and both year bounds for browsing, and MongoDB `_id` for detail and like lookups. Staging checks still need to confirm response fields, pagination edge cases, and browser behavior.

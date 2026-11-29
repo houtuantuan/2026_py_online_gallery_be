@@ -81,19 +81,24 @@ def list_paintings(
 
 @router.get("/gallery/search")
 def search_paintings(request: Request, q: str) -> list[dict[str, Any]]:
+    return title_matches(request, q)
+
+
+def title_matches(request: Request, q: str, limit: int = 0) -> list[dict[str, Any]]:
     collection = request.app.state.paintings
     if collection is not None:
         matches = collection.find({
             **VISIBLE_PAINTINGS, "title": {"$regex": escape(q), "$options": "i"},
-        })
+        }).limit(limit)
         return [public_painting(document) for document in matches]
 
     search_text = q.casefold()
-    return [
+    matches = [
         painting
         for painting in PAINTINGS
         if search_text in painting["title"].casefold()
     ]
+    return matches[:limit] if limit else matches
 
 
 @router.post("/gallery/color", summary="Fetch a catalog image for color extraction")

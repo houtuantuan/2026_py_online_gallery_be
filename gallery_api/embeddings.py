@@ -39,10 +39,10 @@ def rate_limit_error(response) -> GeminiRateLimit:
     return GeminiRateLimit(None)
 
 
-def request_embeddings(method: str, payload: dict, api_key: str) -> dict:
+def request_embeddings(method: str, payload: dict, api_key: str, *, timeout: float = 15) -> dict:
     connection = HTTPSConnection(
         "generativelanguage.googleapis.com",
-        timeout=15,
+        timeout=timeout,
         context=ssl.create_default_context(cafile=certifi.where()),
     )
     try:
@@ -80,8 +80,10 @@ def vector_values(embedding: dict) -> list[float]:
 
 
 
-def embed_text(text: str, api_key: str) -> list[float]:
-    data = request_embeddings("embedContent", {"content": {"parts": [{"text": text}]}}, api_key)
+def embed_text(text: str, api_key: str, *, timeout: float = 15) -> list[float]:
+    data = request_embeddings(
+        "embedContent", {"content": {"parts": [{"text": text}]}}, api_key, timeout=timeout
+    )
     return vector_values(data.get("embedding"))
 
 
