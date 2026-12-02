@@ -4,7 +4,7 @@ from os import getenv
 
 from dotenv import load_dotenv
 
-from gallery_api.embeddings import embed_text
+from gallery_api.services.embeddings import embed_text
 
 PAINTINGS = [
     ("Morning on the River", "Oil on canvas. A quiet landscape with trees along the water."),

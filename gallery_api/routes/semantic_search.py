@@ -9,8 +9,8 @@ from typing import Annotated, Any
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pymongo.errors import PyMongoError
 
-from gallery_api.controllers.gallery import VISIBLE_PAINTINGS, public_painting, title_matches
-from gallery_api.embeddings import MODEL, embed_text
+from gallery_api.routes.gallery import VISIBLE_PAINTINGS, public_painting, title_matches
+from gallery_api.services.embeddings import MODEL, embed_text
 
 router = APIRouter()
 

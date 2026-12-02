@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Res
 from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool
 
-from gallery_api.images import fetch_image
+from gallery_api.services.images import fetch_image
 
 router = APIRouter()
 

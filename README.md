@@ -21,7 +21,7 @@ The gallery listing, title search, and detail endpoints use sample paintings whe
 
 Start with `GET /gallery?limit=2`, then copy an `_id` from the response and try `GET /gallery/{painting_id}` in the interactive docs. MongoDB IDs are returned as strings so React can put them in URLs.
 
-Gallery listing and search hide paintings with no image URL or with all stored image URLs confirmed unavailable. Run `python -m gallery_api.check_images` to check the catalog. Add `--apply` to update availability flags. The check uses HTTP HEAD and keeps paintings with inconclusive results visible unless an earlier check already marked them unavailable.
+Gallery listing and search hide paintings with no image URL or with all stored image URLs confirmed unavailable. Run `python -m gallery_api.scripts.check_images` to check the catalog. Add `--apply` to update availability flags. The check uses HTTP HEAD and keeps paintings with inconclusive results visible unless an earlier check already marked them unavailable.
 
 ## Sign in with a staging account
 
@@ -39,7 +39,7 @@ Then open `/docs` and submit `firstName`, `lastName`, `email`, and `password`. S
 
 ## Save likes in staging
 
-Run `python -m gallery_api.audit` from the project directory to inspect the database configured in `.env`. The audit reports counts, index names, and Met ID types without printing user emails or changing documents.
+Run `python -m gallery_api.scripts.audit` from the project directory to inspect the database configured in `.env`. The audit reports counts, index names, and Met ID types without printing user emails or changing documents.
 
 Before enabling new likes, check `usersTaste` for duplicate or missing `(userId, paintingId)` pairs. After resolving them, create the compound unique index in the staging database:
 
@@ -59,7 +59,9 @@ In Express, `app.get('/', handler)` registers a handler for GET requests to the 
 
 In `run.py`, `gallery_api.main:app` tells Uvicorn to import `gallery_api/main.py` and serve its `app` object.
 
-The route handlers live in `gallery_api/controllers/`, in `gallery.py`, `accounts.py`, and `likes.py`. Each file defines a router, and `main.py` attaches those routers with `app.include_router(...)`.
+The route handlers live in `gallery_api/routes/`, in `gallery.py`, `accounts.py`, `likes.py`, and `semantic_search.py`. Each file defines a router, and `main.py` attaches those routers with `app.include_router(...)`.
+
+The reusable image and Gemini code lives in `gallery_api/services/`. The demo and catalog maintenance commands live in `gallery_api/scripts/`.
 
 Try changing the greeting locally, saving the file, and inspecting the response with curl. Restore the original greeting and check that the response matches again.
 
@@ -68,7 +70,7 @@ Try changing the greeting locally, saving the file, and inspecting the response 
 To try Gemini embeddings with three sample paintings, set `GEMINI_API_KEY` in your local `.env`, then run:
 
 ```sh
-python -m gallery_api.embedding_demo "a quiet scene beside water"
+python -m gallery_api.scripts.embedding_demo "a quiet scene beside water"
 ```
 
 The demo sends the query and three sample descriptions to Gemini. Python compares the returned vectors and prints the titles ranked by cosine similarity.
@@ -76,7 +78,7 @@ The demo sends the query and three sample descriptions to Gemini. Python compare
 To precompute vectors for the MongoDB catalog, set `DB_CONNECTION_STRING` and `GEMINI_API_KEY`, then run:
 
 ```sh
-python -m gallery_api.backfill_embeddings
+python -m gallery_api.scripts.backfill_embeddings
 ```
 
 Use `--limit 5` to process up to five new or changed paintings. The command sends public artwork metadata to Gemini and saves one vector per painting in `painting_embeddings`. Rerunning it skips unchanged text for the same model, including batches saved before an interruption.

@@ -8,7 +8,7 @@ from pymongo import UpdateOne
 from pymongo.errors import PyMongoError
 
 from gallery_api.database import connect_database
-from gallery_api.images import image_available
+from gallery_api.services.images import image_available
 
 IMAGE_FIELDS = ("primaryImageSmall", "primaryImage")
 

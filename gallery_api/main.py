@@ -4,12 +4,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pymongo.errors import PyMongoError
 
-from gallery_api.controllers.accounts import router as auth_router
-from gallery_api.controllers.gallery import database_error
-from gallery_api.controllers.gallery import router as gallery_router
-from gallery_api.controllers.likes import router as likes_router
-from gallery_api.controllers.semantic_search import VectorCache
-from gallery_api.controllers.semantic_search import router as semantic_search_router
+from gallery_api.routes.accounts import router as auth_router
+from gallery_api.routes.gallery import database_error
+from gallery_api.routes.gallery import router as gallery_router
+from gallery_api.routes.likes import router as likes_router
+from gallery_api.routes.semantic_search import VectorCache
+from gallery_api.routes.semantic_search import router as semantic_search_router
 from gallery_api.database import lifespan
 
 app = FastAPI(title="Online Gallerie", lifespan=lifespan)

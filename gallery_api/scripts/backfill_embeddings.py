@@ -10,7 +10,7 @@ from pymongo import ReplaceOne
 from pymongo.errors import PyMongoError
 
 from gallery_api.database import connect_database
-from gallery_api.embeddings import MODEL, embed_texts
+from gallery_api.services.embeddings import MODEL, embed_texts
 
 FIELDS = {
     "artistDisplayName": "Artist",
