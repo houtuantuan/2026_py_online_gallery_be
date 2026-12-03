@@ -95,7 +95,7 @@ Set `RAG_ENABLED=1` with `GEMINI_API_KEY` and `DB_CONNECTION_STRING` in your loc
 
 GitHub Actions runs the offline tests for pull requests to `main` and pushes to `main`. Run the same tests locally with `python -m unittest discover -s tests -v`.
 
-To enable deployment, copy the web service's deploy hook from **Render → Settings → Deploy Hook**. In the backend repository, go to **Settings → Environments → RENDER_DEPLOY_HOOK_URL** and add an environment secret named `RENDER_DEPLOY_HOOK_URL` with that URL as its value. A successful run on `main` asks Render to deploy the tested commit. Use the Render dashboard to check when the deployment is live.
+To enable deployment, copy the web service's deploy hook from **Render → Settings → Deploy Hook**. In the backend repository, go to **Settings → Environments → RENDER_DEPLOY_HOOK_URL** and add an environment secret named `RENDER_DEPLOY_HOOK_URL` with that URL as its value. After tests pass, the workflow checks that the tested commit is still at the tip of `main`, then asks Render to deploy the latest commit from its configured branch. Use the Render dashboard to confirm which commit went live.
 
 ## Rebuild milestones
 

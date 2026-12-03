@@ -32,14 +32,20 @@ jobs:
     runs-on: ubuntu-latest
     environment: RENDER_DEPLOY_HOOK_URL
     steps:
-      - name: Trigger Render for the tested commit
+      - name: Trigger Render for main
         env:
+          GH_TOKEN: ${{ github.token }}
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: |
           if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
             echo "::error::Set the RENDER_DEPLOY_HOOK_URL secret in the RENDER_DEPLOY_HOOK_URL GitHub Environment."
             exit 1
           fi
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [ "$main_sha" != "$GITHUB_SHA" ]; then
+            echo "::notice::Main has moved since this run started. Skipping deployment."
+            exit 0
+          fi
           curl --fail --silent --show-error --max-time 30 --output /dev/null \
-            --get --data-urlencode "ref=$GITHUB_SHA" "$RENDER_DEPLOY_HOOK_URL"
-          echo "Render accepted the deploy request for $GITHUB_SHA."
+            "$RENDER_DEPLOY_HOOK_URL"
+          echo "Render accepted the deploy request for main."
