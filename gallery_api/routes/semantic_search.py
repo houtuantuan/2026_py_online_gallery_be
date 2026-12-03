@@ -37,9 +37,10 @@ class VectorCache:
             return vectors
 
 
-def semantic_matches(request: Request, query: str, limit: int, api_key: str) -> list[dict[str, Any]] | None:
-    paintings = request.app.state.paintings
-    vectors = request.app.state.semantic_vectors.load(paintings.database["painting_embeddings"])
+def semantic_matches(
+    paintings, cache: VectorCache, query: str, limit: int, api_key: str
+) -> list[dict[str, Any]] | None:
+    vectors = cache.load(paintings.database["painting_embeddings"])
     if not vectors:
         return None
 
@@ -88,7 +89,7 @@ def semantic_search(
     api_key = getenv("GEMINI_API_KEY")
     if paintings is not None and api_key and getenv("SEMANTIC_SEARCH_ENABLED") == "1":
         try:
-            matches = semantic_matches(request, query, limit, api_key)
+            matches = semantic_matches(paintings, request.app.state.semantic_vectors, query, limit, api_key)
         except (RuntimeError, PyMongoError):
             matches = None
         if matches is not None:

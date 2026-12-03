@@ -1,0 +1,108 @@
+import json
+import ssl
+from os import environ, getenv
+from re import findall
+from urllib.request import Request, urlopen
+
+import certifi
+from dotenv import load_dotenv
+
+from gallery_api.database import connect_database
+from gallery_api.routes.semantic_search import VectorCache, semantic_matches
+
+
+def cited_source_numbers(answer: str, source_count: int) -> list[int]:
+    # Collect valid citation numbers once, in the order they appear.
+    citations = []
+    for number in findall(r"\[([0-9]+)\]", answer):
+        citation = int(number)
+        if not 1 <= citation <= source_count:
+            raise ValueError("Gemini cited a source number outside the retrieved records.")
+        if citation not in citations:
+            citations.append(citation)
+    return citations
+
+def extract_answer(response: dict) -> str | None:
+    # Read the first text part when Gemini returns one.
+    candidates = response.get("candidates")
+    if not candidates:
+        return None
+    parts = candidates[0].get("content", {}).get("parts")
+    if not parts:
+        return None
+    return parts[0].get("text")
+
+def generate_answer(context: dict, api_key: str) -> str | None:
+    # Ask Gemini to answer the question using the retrieved catalog records.
+    prompt = "Answer using only these records. If a detail is missing, name it and say the supplied catalog information does not include it.\n"
+    prompt += "Cite the records you use by their source number, for example [1].\n"
+    prompt += json.dumps(context, ensure_ascii=False)
+    payload = {"contents": [{"parts": [{"text": prompt}]}]}
+    request = Request(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+        method="POST",
+    )
+    tls = ssl.create_default_context(cafile=certifi.where())
+    with urlopen(request, context=tls, timeout=35) as response:
+        result = json.load(response)
+    return extract_answer(result)
+
+
+def ask_gallery(collection, cache: VectorCache, question: str, api_key: str) -> tuple[str, list[dict]]:
+    # Retrieve relevant paintings and return Gemini's answer with its cited sources.
+    paintings = semantic_matches(collection, cache, question, 3, api_key)
+    if not paintings:
+        raise ValueError("No painting records found for this question.")
+
+    catalog_records = []
+    for source_number, painting in enumerate(paintings, start=1):
+        catalog_records.append({
+            "source": source_number,
+            "title": painting.get("title"),
+            "artistDisplayName": painting.get("artistDisplayName"),
+            "medium": painting.get("medium"),
+        })
+    context = {"question": question, "paintings": catalog_records}
+    answer = generate_answer(context, api_key)
+    if answer is None:
+        raise ValueError("Gemini did not return an answer.")
+    sources = []
+    for source_number in cited_source_numbers(answer, len(paintings)):
+        painting = paintings[source_number - 1]
+        sources.append({
+            "number": source_number,
+            "title": painting.get("title"),
+            "url": painting.get("objectURL"),
+        })
+    return answer, sources
+
+
+if __name__ == "__main__":
+    load_dotenv()
+    api_key = getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise SystemExit("Set GEMINI_API_KEY in .env to run the demo.")
+    uri = getenv("DB_CONNECTION_STRING")
+    if not uri:
+        raise SystemExit("Set DB_CONNECTION_STRING in .env to read the gallery.")
+
+    question = input("What would you like to know about the paintings? ").strip()
+    if not question:
+        raise SystemExit("Please enter a question.")
+    environ.setdefault("SSL_CERT_FILE", certifi.where())
+    client, database = connect_database(uri)
+    try:
+        with client:
+            answer, sources = ask_gallery(database["paintings2"], VectorCache(), question, api_key)
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
+
+    print(answer)
+    if sources:
+        print("\nCited sources:")
+        for source in sources:
+            title = source["title"] or "Untitled"
+            url = source["url"] or "No catalog URL"
+            print(f"[{source['number']}] {title}: {url}")

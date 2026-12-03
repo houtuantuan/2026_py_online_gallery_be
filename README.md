@@ -87,6 +87,10 @@ The backfill retries when Gemini reports a per-minute quota limit. If it reports
 
 Set `SEMANTIC_SEARCH_ENABLED=1` in `.env` and start the server with `python run.py --mongo` to try `GET /gallery/semantic-search?q=river+landscape&limit=5` in `/docs`. The route ranks visible paintings with saved vectors and falls back to title search when semantic matching is unavailable. The `X-Search-Mode` response header reports `semantic` or `title`.
 
+## Ask the gallery
+
+Set `RAG_ENABLED=1` with `GEMINI_API_KEY` and `DB_CONNECTION_STRING` in your local `.env`, then start with `python run.py --mongo`. Send a question to `POST /gallery/ask` in `/docs`, for example `{"question":"Recommend a river painting and tell me who painted it."}`. The response contains an `answer` and `sources` with numbered catalog links. The React search page can also call this endpoint when `REACT_APP_BLOG_API` points to the local backend.
+
 ## Rebuild milestones
 
 1. Capture the Express contract and port the first route. Source inspection confirmed that the React frontend uses `itemOffset`, `limit`, and both year bounds for browsing, and MongoDB `_id` for detail and like lookups. Staging checks still need to confirm response fields, pagination edge cases, and browser behavior.

@@ -8,6 +8,7 @@ from gallery_api.routes.accounts import router as auth_router
 from gallery_api.routes.gallery import database_error
 from gallery_api.routes.gallery import router as gallery_router
 from gallery_api.routes.likes import router as likes_router
+from gallery_api.routes.rag import router as rag_router
 from gallery_api.routes.semantic_search import VectorCache
 from gallery_api.routes.semantic_search import router as semantic_search_router
 from gallery_api.database import lifespan
@@ -27,6 +28,7 @@ app.add_middleware(
 )
 app.add_exception_handler(PyMongoError, database_error)
 app.include_router(semantic_search_router)
+app.include_router(rag_router)
 app.include_router(gallery_router)
 app.include_router(auth_router)
 app.include_router(likes_router)
