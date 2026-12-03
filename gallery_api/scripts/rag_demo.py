@@ -34,9 +34,22 @@ def extract_answer(response: dict) -> str | None:
 
 def generate_answer(context: dict, api_key: str) -> str | None:
     # Ask Gemini to answer the question using the retrieved catalog records.
-    prompt = "Answer using only these records. If a detail is missing, name it and say the supplied catalog information does not include it.\n"
-    prompt += "Cite the records you use by their source number, for example [1].\n"
-    prompt += "When selected_source is present, it identifies the painting the visitor is asking about.\n"
+    prompt = (
+        "You are a gallery guide speaking to a visitor in front of a painting. "
+        "Answer in two or three conversational sentences. Open with a specific detail that gives "
+        "the visitor a reason to pause. Use plain text with no Markdown. Avoid stock openings, "
+        "generic praise, and sentimental language that could fit any painting.\n"
+        "When selected_source is present, it identifies the painting the visitor is asking about. "
+        "Use only facts supported by the records and cite the records by number, for example [1]. "
+        "If a detail needed to answer the question is missing, say so briefly.\n"
+        "For questions about what to spot, start with one or two subjects named in the catalog tags. "
+        "When those details suggest a personal connection, offer one brief invitation to look again, "
+        "imagine being there, or notice what the scene brings to mind. Ground the invitation in those "
+        "specific subjects. Leave the feeling open instead of assigning a mood to the painting or "
+        "telling the visitor what to feel. Only describe positions, colors, lighting, or brushwork "
+        "when the records explicitly support those details. For factual questions such as how a work "
+        "entered the collection, answer directly without forcing a reflective question.\n"
+    )
     prompt += json.dumps(context, ensure_ascii=False)
     payload = {"contents": [{"parts": [{"text": prompt}]}]}
     request = Request(
