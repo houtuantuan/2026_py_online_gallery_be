@@ -91,6 +91,12 @@ Set `SEMANTIC_SEARCH_ENABLED=1` in `.env` and start the server with `python run.
 
 Set `RAG_ENABLED=1` with `GEMINI_API_KEY` and `DB_CONNECTION_STRING` in your local `.env`, then start with `python run.py --mongo`. Send a question to `POST /gallery/ask` in `/docs`, for example `{"question":"Recommend a river painting and tell me who painted it."}`. The response contains an `answer` and `sources` with numbered catalog links. The React search page can also call this endpoint when `REACT_APP_BLOG_API` points to the local backend.
 
+## Backend CI/CD
+
+GitHub Actions runs the offline tests for pull requests to `main` and pushes to `main`. Run the same tests locally with `python -m unittest discover -s tests -v`.
+
+To enable deployment, copy the web service's deploy hook from **Render → Settings → Deploy Hook** into the backend repository's **Settings → Secrets and variables → Actions → New repository secret** and name it `RENDER_DEPLOY_HOOK_URL`. A successful run on `main` asks Render to deploy the tested commit. Use the Render dashboard to check when the deployment is live.
+
 ## Rebuild milestones
 
 1. Capture the Express contract and port the first route. Source inspection confirmed that the React frontend uses `itemOffset`, `limit`, and both year bounds for browsing, and MongoDB `_id` for detail and like lookups. Staging checks still need to confirm response fields, pagination edge cases, and browser behavior.
