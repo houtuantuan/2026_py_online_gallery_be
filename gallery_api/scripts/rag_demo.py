@@ -36,6 +36,7 @@ def generate_answer(context: dict, api_key: str) -> str | None:
     # Ask Gemini to answer the question using the retrieved catalog records.
     prompt = "Answer using only these records. If a detail is missing, name it and say the supplied catalog information does not include it.\n"
     prompt += "Cite the records you use by their source number, for example [1].\n"
+    prompt += "When selected_source is present, it identifies the painting the visitor is asking about.\n"
     prompt += json.dumps(context, ensure_ascii=False)
     payload = {"contents": [{"parts": [{"text": prompt}]}]}
     request = Request(
@@ -50,21 +51,37 @@ def generate_answer(context: dict, api_key: str) -> str | None:
     return extract_answer(result)
 
 
-def ask_gallery(collection, cache: VectorCache, question: str, api_key: str) -> tuple[str, list[dict]]:
+def ask_gallery(
+    collection, cache: VectorCache, question: str, api_key: str, *, selected_painting: dict | None = None
+) -> tuple[str, list[dict]]:
     # Retrieve relevant paintings and return Gemini's answer with its cited sources.
-    paintings = semantic_matches(collection, cache, question, 3, api_key)
+    paintings = semantic_matches(collection, cache, question, 3, api_key) or []
+    if selected_painting is not None:
+        related = [painting for painting in paintings if painting["_id"] != selected_painting["_id"]]
+        paintings = [selected_painting, *related[:2]]
     if not paintings:
         raise ValueError("No painting records found for this question.")
 
     catalog_records = []
     for source_number, painting in enumerate(paintings, start=1):
-        catalog_records.append({
+        record = {
             "source": source_number,
             "title": painting.get("title"),
             "artistDisplayName": painting.get("artistDisplayName"),
             "medium": painting.get("medium"),
-        })
+            "date": painting.get("objectDate"),
+        }
+        # Include extra catalog details when the painting has them.
+        for field in ("artistDisplayBio", "classification", "period", "creditLine", "accessionYear"):
+            value = painting.get(field)
+            if isinstance(value, str) and value.strip():
+                record[field] = value.strip()
+        if painting.get("tags"):
+            record["tags"] = painting["tags"]
+        catalog_records.append(record)
     context = {"question": question, "paintings": catalog_records}
+    if selected_painting is not None:
+        context["selected_source"] = 1
     answer = generate_answer(context, api_key)
     if answer is None:
         raise ValueError("Gemini did not return an answer.")

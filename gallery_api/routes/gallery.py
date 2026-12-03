@@ -32,7 +32,7 @@ def public_painting(document: dict[str, Any]) -> dict[str, Any]:
         "_id", "title", "period", "primaryImage", "primaryImageSmall",
         "classification", "objectDate", "objectBeginDate", "objectEndDate",
         "medium", "dimensions", "objectURL", "artistDisplayName",
-        "artistDisplayBio", "objectId", "__v",
+        "artistDisplayBio", "objectId", "__v", "creditLine", "accessionYear", "tags",
     )
     painting = {field: document[field] for field in fields if field in document}
     return jsonable_encoder(painting, custom_encoder={ObjectId: str})
