@@ -30,14 +30,15 @@ jobs:
     needs: test
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment: RENDER_DEPLOY_HOOK_URL
     steps:
       - name: Trigger Render for the tested commit
         env:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: |
           if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
-            echo "::warning::Add RENDER_DEPLOY_HOOK_URL to enable Render deployment."
-            exit 0
+            echo "::error::Set the RENDER_DEPLOY_HOOK_URL secret in the RENDER_DEPLOY_HOOK_URL GitHub Environment."
+            exit 1
           fi
           curl --fail --silent --show-error --max-time 30 --output /dev/null \
             --get --data-urlencode "ref=$GITHUB_SHA" "$RENDER_DEPLOY_HOOK_URL"
