@@ -14,7 +14,7 @@ router = APIRouter()
 class GalleryQuestion(BaseModel):
     question: str = Field(min_length=1, max_length=250)
     painting_id: str | None = None
-    perspective: Literal["feel", "guide"] | None = None
+    perspective: Literal["feel", "guide", "decor"] | None = None
     palette: list[Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]] = Field(
         default_factory=list, max_length=5
     )
@@ -28,7 +28,7 @@ def ask_paintings(body: GalleryQuestion, request: Request) -> dict:
         raise HTTPException(400, "Enter a question")
     if body.perspective == "feel" and body.painting_id is None:
         raise HTTPException(400, "Choose a painting for the Feel perspective")
-    if body.perspective == "guide" and body.painting_id is None:
+    if body.perspective in ("guide", "decor") and body.painting_id is None:
         raise HTTPException(400, "Choose a painting for the guide")
 
     api_key = getenv("GEMINI_API_KEY")
@@ -48,9 +48,10 @@ def ask_paintings(body: GalleryQuestion, request: Request) -> dict:
         painting_context["selected_painting"] = public_painting(document)
 
     try:
-        if body.perspective == "guide":
+        if body.perspective in ("guide", "decor"):
             return guide_painting(
-                painting_context["selected_painting"], question, api_key, palette=body.palette
+                painting_context["selected_painting"], question, api_key,
+                palette=body.palette, decor=body.perspective == "decor",
             )
         answer, sources = ask_gallery(
             paintings, request.app.state.semantic_vectors, question, api_key, **painting_context

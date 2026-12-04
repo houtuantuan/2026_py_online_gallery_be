@@ -40,8 +40,11 @@ def generate_answer(context: dict, api_key: str) -> str | None:
     # Ask Gemini to answer the question using the retrieved catalog records.
     prompt = (
         "You are a gallery guide speaking to a visitor in front of a painting. "
-        "Answer in two or three conversational sentences. Open with a specific detail that gives "
-        "the visitor a reason to pause. Use plain text with no Markdown. Avoid stock openings, "
+        "Answer the question first in two or three conversational sentences. For factual or yes/no "
+        "questions, state what the records establish or leave uncertain before offering a looking tip. "
+        "For questions about fame, say 'The catalog doesn't tell us how widely known this work is' "
+        "when the evidence is missing. Then, if helpful, invite the visitor to notice one specific "
+        "detail grounded in the records. Use plain text with no Markdown. Avoid stock openings, "
         "generic praise, and sentimental language that could fit any painting.\n"
         "When selected_source is present, it identifies the painting the visitor is asking about. "
         "Use only facts supported by the records and cite the records by number, for example [1]. "
@@ -79,8 +82,48 @@ def request_generation(payload: dict, api_key: str) -> dict:
         return json.load(response)
 
 
+def analyze_palette(palette: list[str]) -> dict:
+    # Rank the swatches by perceived brightness and find the nearest pair.
+    swatches = []
+    for color in dict.fromkeys(color.lower() for color in palette):
+        red, green, blue = (int(color[start:start + 2], 16) for start in (1, 3, 5))
+        brightness = 0.299 * red + 0.587 * green + 0.114 * blue
+        swatches.append((brightness, color))
+    swatches.sort()
+    result = {"darkest": swatches[0][1], "lightest": swatches[-1][1]}
+    if len(swatches) > 1:
+        first, second = min(zip(swatches, swatches[1:]), key=lambda pair: pair[1][0] - pair[0][0])
+        result["closest_in_brightness"] = [first[1], second[1]]
+    return result
+
+
+def request_decor_answer(contents: list[dict], palette: list[str], api_key: str) -> dict:
+    # Run the palette function Gemini requests and return its result in a second turn.
+    result = request_generation({
+        "contents": contents,
+        "tools": [{"functionDeclarations": [{
+            "name": "analyze_palette",
+            "description": "Analyze the extracted swatches supplied with this request.",
+        }]}],
+        "toolConfig": {"functionCallingConfig": {"mode": "ANY"}},
+    }, api_key)
+    candidate = (result.get("candidates") or [{}])[0].get("content", {})
+    calls = [part["functionCall"] for part in candidate.get("parts", []) if "functionCall" in part]
+    if len(calls) != 1 or calls[0].get("name") != "analyze_palette":
+        raise ValueError("Gemini did not request palette analysis.")
+    tool_response = {"name": "analyze_palette", "response": analyze_palette(palette)}
+    if "id" in calls[0]:
+        tool_response["id"] = calls[0]["id"]
+    return request_generation({"contents": [
+        *contents,
+        candidate,
+        {"role": "user", "parts": [{"functionResponse": tool_response}]},
+    ]}, api_key)
+
+
 def guide_painting(
-    painting: dict, question: str, api_key: str, *, palette: list[str] | None = None
+    painting: dict, question: str, api_key: str, *,
+    palette: list[str] | None = None, decor: bool = False,
 ) -> dict:
     # Guide the visitor using the image, available palette, and catalog facts.
     parts = []
@@ -100,7 +143,10 @@ def guide_painting(
         "artistDisplayBio", "period", "classification", "dimensions", "creditLine", "accessionYear",
     )}
     prompt = (
-        "Guide a visitor who is new to art. Answer their question in plain language. "
+        "Guide a visitor who is new to art. Answer their exact question first in plain language. "
+        "For factual or yes/no questions, state what the catalog establishes or leaves uncertain "
+        "before offering a looking tip. For questions about fame, say the catalog does not establish "
+        "how widely known the work is when that information is missing. "
         "Use the image for visual observations and the supplied catalog for facts about the work. "
         "Help the visitor slow down and notice something specific. For color questions, describe one "
         "or two colors in everyday words and invite the visitor to compare how they appear together. "
@@ -115,8 +161,22 @@ def guide_painting(
     context = {"painting": catalog, "question": question}
     if palette:
         context["extracted_palette"] = palette
+    if decor:
+        prompt += (
+            "Suggest a small room palette inspired by the painting. Explain how the colors work "
+            "together, then give a base color, a supporting color, and an accent when enough colors "
+            "are available. Suggest concrete uses such as a wall, rug, or cushion. Keep it brief "
+            "and use plain text without Markdown headings, bullets, or code formatting. When tool results "
+            "are available, use their brightness relationships and quote the exact HEX swatches. "
+            "Otherwise use visible colors if an image is available and skip exact HEX values. "
+            "When neither is available, explain that you need the image or swatches to suggest colors.\n"
+        )
     parts.append({"text": prompt + json.dumps(context, ensure_ascii=False)})
-    result = request_generation({"contents": [{"parts": parts}]}, api_key)
+    contents = [{"role": "user", "parts": parts}]
+    if decor and palette:
+        result = request_decor_answer(contents, palette, api_key)
+    else:
+        result = request_generation({"contents": contents}, api_key)
     candidates = result.get("candidates") or [{}]
     candidate = candidates[0]
     answer = "\n".join(
