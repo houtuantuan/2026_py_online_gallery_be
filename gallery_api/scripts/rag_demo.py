@@ -1,14 +1,18 @@
 import json
 import ssl
+from base64 import b64encode
 from os import environ, getenv
 from re import findall
 from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
 
 import certifi
 from dotenv import load_dotenv
+from fastapi import HTTPException
 
 from gallery_api.database import connect_database
 from gallery_api.routes.semantic_search import VectorCache, semantic_matches
+from gallery_api.services.images import fetch_image
 
 
 def cited_source_numbers(answer: str, source_count: int) -> list[int]:
@@ -50,8 +54,20 @@ def generate_answer(context: dict, api_key: str) -> str | None:
         "when the records explicitly support those details. For factual questions such as how a work "
         "entered the collection, answer directly without forcing a reflective question.\n"
     )
+    if context.get("perspective") == "feel":
+        prompt += (
+            "For this Feel response, focus on the selected painting. Start with one catalog detail "
+            "and cite it. Then ask one open question that invites the visitor to imagine being there "
+            "or reflect on a feeling or memory. Let the visitor decide what they feel. "
+            "If subject tags are missing, use the title or another available detail.\n"
+        )
     prompt += json.dumps(context, ensure_ascii=False)
     payload = {"contents": [{"parts": [{"text": prompt}]}]}
+    return extract_answer(request_generation(payload, api_key))
+
+
+def request_generation(payload: dict, api_key: str) -> dict:
+    # Send the Gemini request and return its full response.
     request = Request(
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
         data=json.dumps(payload).encode(),
@@ -60,12 +76,72 @@ def generate_answer(context: dict, api_key: str) -> str | None:
     )
     tls = ssl.create_default_context(cafile=certifi.where())
     with urlopen(request, context=tls, timeout=35) as response:
-        result = json.load(response)
-    return extract_answer(result)
+        return json.load(response)
+
+
+def guide_painting(
+    painting: dict, question: str, api_key: str, *, palette: list[str] | None = None
+) -> dict:
+    # Guide the visitor using the image, available palette, and catalog facts.
+    parts = []
+    for field in ("primaryImageSmall", "primaryImage"):
+        url = painting.get(field)
+        if not isinstance(url, str) or not url.strip():
+            continue
+        try:
+            image, mime_type = fetch_image(url.strip())
+        except HTTPException:
+            continue
+        parts.append({"inlineData": {"mimeType": mime_type, "data": b64encode(image).decode("ascii")}})
+        break
+
+    catalog = {field: painting.get(field) for field in (
+        "title", "artistDisplayName", "objectDate", "medium", "objectURL", "tags",
+        "artistDisplayBio", "period", "classification", "dimensions", "creditLine", "accessionYear",
+    )}
+    prompt = (
+        "Guide a visitor who is new to art. Answer their question in plain language. "
+        "Use the image for visual observations and the supplied catalog for facts about the work. "
+        "Help the visitor slow down and notice something specific. For color questions, describe one "
+        "or two colors in everyday words and invite the visitor to compare how they appear together. "
+        "Use extracted_palette as approximate swatches from a digital reproduction. Use the actual "
+        "image to locate colors on the canvas. A swatch alone does not establish location, pigment, "
+        "or the artist's intention. If the catalog lacks a requested historical fact, say so briefly. "
+        "Distinguish documented facts, visible details, and possible interpretations. "
+        "Give the visitor one concrete thing to look for when an image is attached. "
+        "If there is no image, say so when visual details are requested. "
+        "Do not invent source links or add numbered citations yourself.\n"
+    )
+    context = {"painting": catalog, "question": question}
+    if palette:
+        context["extracted_palette"] = palette
+    parts.append({"text": prompt + json.dumps(context, ensure_ascii=False)})
+    result = request_generation({"contents": [{"parts": parts}]}, api_key)
+    candidates = result.get("candidates") or [{}]
+    candidate = candidates[0]
+    answer = "\n".join(
+        part["text"] for part in candidate.get("content", {}).get("parts", [])
+        if part.get("text") and not part.get("thought")
+    ).strip()
+    if not answer:
+        raise ValueError("Gemini did not return a guide answer.")
+
+    sources = []
+    catalog_url = catalog["objectURL"]
+    if catalog_url and urlsplit(catalog_url).scheme == "https":
+        sources.append({"number": 1, "title": catalog["title"], "url": catalog_url})
+    return {
+        "answer": answer,
+        "sources": sources,
+        "image_used": any("inlineData" in part for part in parts),
+        "search_grounded": False,
+        "search_entry_point": None,
+    }
 
 
 def ask_gallery(
-    collection, cache: VectorCache, question: str, api_key: str, *, selected_painting: dict | None = None
+    collection, cache: VectorCache, question: str, api_key: str, *,
+    selected_painting: dict | None = None, perspective: str | None = None,
 ) -> tuple[str, list[dict]]:
     # Retrieve relevant paintings and return Gemini's answer with its cited sources.
     paintings = semantic_matches(collection, cache, question, 3, api_key) or []
@@ -95,6 +171,8 @@ def ask_gallery(
     context = {"question": question, "paintings": catalog_records}
     if selected_painting is not None:
         context["selected_source"] = 1
+    if perspective is not None:
+        context["perspective"] = perspective
     answer = generate_answer(context, api_key)
     if answer is None:
         raise ValueError("Gemini did not return an answer.")
