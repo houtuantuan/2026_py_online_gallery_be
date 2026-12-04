@@ -21,10 +21,13 @@ def cited_source_numbers(answer: str, source_count: int) -> list[int]:
     for number in findall(r"\[([0-9]+)\]", answer):
         citation = int(number)
         if not 1 <= citation <= source_count:
-            raise ValueError("Gemini cited a source number outside the retrieved records.")
+            raise ValueError(
+                "Gemini cited a source number outside the retrieved records."
+            )
         if citation not in citations:
             citations.append(citation)
     return citations
+
 
 def extract_answer(response: dict) -> str | None:
     # Read the first text part when Gemini returns one.
@@ -35,6 +38,7 @@ def extract_answer(response: dict) -> str | None:
     if not parts:
         return None
     return parts[0].get("text")
+
 
 def generate_answer(context: dict, api_key: str) -> str | None:
     # Ask Gemini to answer the question using the retrieved catalog records.
@@ -84,46 +88,77 @@ def request_generation(payload: dict, api_key: str) -> dict:
 
 def analyze_palette(palette: list[str]) -> dict:
     # Rank the swatches by perceived brightness and find the nearest pair.
+    #     {
+    #     "darkest": "#444a3b",
+    #     "lightest": "#c7b58a",
+    #     "closest_in_brightness": ["#444a3b", "#72805a"],
+    # }
     swatches = []
     for color in dict.fromkeys(color.lower() for color in palette):
-        red, green, blue = (int(color[start:start + 2], 16) for start in (1, 3, 5))
+        red, green, blue = (int(color[start : start + 2], 16) for start in (1, 3, 5))
         brightness = 0.299 * red + 0.587 * green + 0.114 * blue
         swatches.append((brightness, color))
     swatches.sort()
     result = {"darkest": swatches[0][1], "lightest": swatches[-1][1]}
     if len(swatches) > 1:
-        first, second = min(zip(swatches, swatches[1:]), key=lambda pair: pair[1][0] - pair[0][0])
+        first, second = min(
+            zip(swatches, swatches[1:]), key=lambda pair: pair[1][0] - pair[0][0]
+        )
         result["closest_in_brightness"] = [first[1], second[1]]
     return result
 
 
-def request_decor_answer(contents: list[dict], palette: list[str], api_key: str) -> dict:
+def request_decor_answer(
+    contents: list[dict], palette: list[str], api_key: str
+) -> dict:
     # Run the palette function Gemini requests and return its result in a second turn.
-    result = request_generation({
-        "contents": contents,
-        "tools": [{"functionDeclarations": [{
-            "name": "analyze_palette",
-            "description": "Analyze the extracted swatches supplied with this request.",
-        }]}],
-        "toolConfig": {"functionCallingConfig": {"mode": "ANY"}},
-    }, api_key)
+    result = request_generation(
+        {
+            "contents": contents,
+            "tools": [
+                {
+                    "functionDeclarations": [
+                        {
+                            "name": "analyze_palette",
+                            "description": "Analyze the extracted swatches supplied with this request.",
+                        }
+                    ]
+                }
+            ],
+            "toolConfig": {"functionCallingConfig": {"mode": "ANY"}},
+        },
+        api_key,
+    )
     candidate = (result.get("candidates") or [{}])[0].get("content", {})
-    calls = [part["functionCall"] for part in candidate.get("parts", []) if "functionCall" in part]
+    calls = [
+        part["functionCall"]
+        for part in candidate.get("parts", [])
+        if "functionCall" in part
+    ]
     if len(calls) != 1 or calls[0].get("name") != "analyze_palette":
         raise ValueError("Gemini did not request palette analysis.")
     tool_response = {"name": "analyze_palette", "response": analyze_palette(palette)}
     if "id" in calls[0]:
         tool_response["id"] = calls[0]["id"]
-    return request_generation({"contents": [
-        *contents,
-        candidate,
-        {"role": "user", "parts": [{"functionResponse": tool_response}]},
-    ]}, api_key)
+    return request_generation(
+        {
+            "contents": [
+                *contents,
+                candidate,
+                {"role": "user", "parts": [{"functionResponse": tool_response}]},
+            ]
+        },
+        api_key,
+    )
 
 
 def guide_painting(
-    painting: dict, question: str, api_key: str, *,
-    palette: list[str] | None = None, decor: bool = False,
+    painting: dict,
+    question: str,
+    api_key: str,
+    *,
+    palette: list[str] | None = None,
+    decor: bool = False,
 ) -> dict:
     # Guide the visitor using the image, available palette, and catalog facts.
     parts = []
@@ -135,13 +170,33 @@ def guide_painting(
             image, mime_type = fetch_image(url.strip())
         except HTTPException:
             continue
-        parts.append({"inlineData": {"mimeType": mime_type, "data": b64encode(image).decode("ascii")}})
+        parts.append(
+            {
+                "inlineData": {
+                    "mimeType": mime_type,
+                    "data": b64encode(image).decode("ascii"),
+                }
+            }
+        )
         break
 
-    catalog = {field: painting.get(field) for field in (
-        "title", "artistDisplayName", "objectDate", "medium", "objectURL", "tags",
-        "artistDisplayBio", "period", "classification", "dimensions", "creditLine", "accessionYear",
-    )}
+    catalog = {
+        field: painting.get(field)
+        for field in (
+            "title",
+            "artistDisplayName",
+            "objectDate",
+            "medium",
+            "objectURL",
+            "tags",
+            "artistDisplayBio",
+            "period",
+            "classification",
+            "dimensions",
+            "creditLine",
+            "accessionYear",
+        )
+    }
     prompt = (
         "Guide a visitor who is new to art. Answer their exact question first in plain language. "
         "For factual or yes/no questions, state what the catalog establishes or leaves uncertain "
@@ -180,7 +235,8 @@ def guide_painting(
     candidates = result.get("candidates") or [{}]
     candidate = candidates[0]
     answer = "\n".join(
-        part["text"] for part in candidate.get("content", {}).get("parts", [])
+        part["text"]
+        for part in candidate.get("content", {}).get("parts", [])
         if part.get("text") and not part.get("thought")
     ).strip()
     if not answer:
@@ -200,13 +256,22 @@ def guide_painting(
 
 
 def ask_gallery(
-    collection, cache: VectorCache, question: str, api_key: str, *,
-    selected_painting: dict | None = None, perspective: str | None = None,
+    collection,
+    cache: VectorCache,
+    question: str,
+    api_key: str,
+    *,
+    selected_painting: dict | None = None,
+    perspective: str | None = None,
 ) -> tuple[str, list[dict]]:
     # Retrieve relevant paintings and return Gemini's answer with its cited sources.
     paintings = semantic_matches(collection, cache, question, 3, api_key) or []
     if selected_painting is not None:
-        related = [painting for painting in paintings if painting["_id"] != selected_painting["_id"]]
+        related = [
+            painting
+            for painting in paintings
+            if painting["_id"] != selected_painting["_id"]
+        ]
         paintings = [selected_painting, *related[:2]]
     if not paintings:
         raise ValueError("No painting records found for this question.")
@@ -221,7 +286,13 @@ def ask_gallery(
             "date": painting.get("objectDate"),
         }
         # Include extra catalog details when the painting has them.
-        for field in ("artistDisplayBio", "classification", "period", "creditLine", "accessionYear"):
+        for field in (
+            "artistDisplayBio",
+            "classification",
+            "period",
+            "creditLine",
+            "accessionYear",
+        ):
             value = painting.get(field)
             if isinstance(value, str) and value.strip():
                 record[field] = value.strip()
@@ -239,11 +310,13 @@ def ask_gallery(
     sources = []
     for source_number in cited_source_numbers(answer, len(paintings)):
         painting = paintings[source_number - 1]
-        sources.append({
-            "number": source_number,
-            "title": painting.get("title"),
-            "url": painting.get("objectURL"),
-        })
+        sources.append(
+            {
+                "number": source_number,
+                "title": painting.get("title"),
+                "url": painting.get("objectURL"),
+            }
+        )
     return answer, sources
 
 
@@ -263,7 +336,9 @@ if __name__ == "__main__":
     client, database = connect_database(uri)
     try:
         with client:
-            answer, sources = ask_gallery(database["paintings2"], VectorCache(), question, api_key)
+            answer, sources = ask_gallery(
+                database["paintings2"], VectorCache(), question, api_key
+            )
     except ValueError as error:
         raise SystemExit(str(error)) from None
 
