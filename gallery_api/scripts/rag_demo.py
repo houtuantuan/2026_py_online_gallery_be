@@ -218,9 +218,11 @@ def guide_painting(
         context["extracted_palette"] = palette
     if decor:
         prompt += (
-            "Suggest a small room palette inspired by the painting. Explain how the colors work "
-            "together, then give a base color, a supporting color, and an accent when enough colors "
-            "are available. Suggest concrete uses such as a wall, rug, or cushion. Keep it brief "
+            "Suggest a website palette inspired by the painting. Explain how the colors work "
+            "together, then suggest a background, a content surface, and an accent when enough "
+            "colors are available. Reserve the accent for small elements and explain one concrete "
+            "use, such as a button or highlight. Treat readability as more important than using every "
+            "swatch, and do not claim accessibility compliance from brightness alone. Keep it brief "
             "and use plain text without Markdown headings, bullets, or code formatting. When tool results "
             "are available, use their brightness relationships and quote the exact HEX swatches. "
             "Otherwise use visible colors if an image is available and skip exact HEX values. "
