@@ -257,6 +257,59 @@ def guide_painting(
     }
 
 
+def recommend_paintings(collection, cache: VectorCache, painting: dict, api_key: str) -> dict:
+    # Retrieve related catalog records and ask Gemini for one reason per result.
+    fields = ("title", "artistDisplayName", "period", "objectDate", "medium", "tags")
+    selected = {field: painting.get(field) for field in fields}
+    details = [value for value in selected.values() if isinstance(value, str) and value.strip()]
+    tags = selected["tags"]
+    if isinstance(tags, list):
+        details.extend(tag for tag in tags if isinstance(tag, str) and tag.strip())
+    query = " ".join(details)
+    matches = semantic_matches(collection, cache, query, 4, api_key) if query else []
+    related = [match for match in matches or [] if match["_id"] != painting["_id"]][:3]
+    if not related:
+        return {"answer": "No similar paintings found.", "sources": [], "recommendations": []}
+
+    context = {
+        "selected": selected,
+        "candidates": [{field: match.get(field) for field in fields} for match in related],
+    }
+    prompt = (
+        "For each candidate, explain in one short sentence why a visitor who likes the selected "
+        "painting might enjoy it. Keep the candidate order. Use only the supplied catalog details. "
+        "Mention a shared subject, period, artist, or material when supported. "
+        "If there is no clear similarity, give a concrete reason to compare the two. "
+        "Do not infer colors or visual details from missing data.\n"
+    )
+    result = request_generation({
+        "contents": [{"parts": [{"text": prompt + json.dumps(context, ensure_ascii=False)}]}],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "responseSchema": {
+                "type": "ARRAY", "items": {"type": "STRING"},
+                "minItems": len(related), "maxItems": len(related),
+            },
+        },
+    }, api_key)
+    reasons = json.loads(extract_answer(result) or "null")
+    if not isinstance(reasons, list) or len(reasons) != len(related) or any(
+        not isinstance(reason, str) or not reason.strip() for reason in reasons
+    ):
+        raise ValueError("Gemini did not return a reason for each painting.")
+
+    cards = [
+        {
+            "painting_id": match["_id"],
+            "title": match.get("title"),
+            "image_url": match.get("primaryImageSmall") or match.get("primaryImage"),
+            "reason": reason.strip(),
+        }
+        for match, reason in zip(related, reasons, strict=True)
+    ]
+    return {"answer": "Related paintings from the collection", "sources": [], "recommendations": cards}
+
+
 def ask_gallery(
     collection,
     cache: VectorCache,

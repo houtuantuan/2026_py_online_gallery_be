@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from gallery_api.routes.gallery import VISIBLE_PAINTINGS, public_painting
-from gallery_api.scripts.rag_demo import ask_gallery, guide_painting
+from gallery_api.scripts.rag_demo import ask_gallery, guide_painting, recommend_paintings
 
 router = APIRouter()
 
@@ -14,7 +14,7 @@ router = APIRouter()
 class GalleryQuestion(BaseModel):
     question: str = Field(min_length=1, max_length=250)
     painting_id: str | None = None
-    perspective: Literal["feel", "guide", "decor"] | None = None
+    perspective: Literal["feel", "guide", "decor", "similar"] | None = None
     palette: list[Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]] = Field(
         default_factory=list, max_length=5
     )
@@ -28,7 +28,7 @@ def ask_paintings(body: GalleryQuestion, request: Request) -> dict:
         raise HTTPException(400, "Enter a question")
     if body.perspective == "feel" and body.painting_id is None:
         raise HTTPException(400, "Choose a painting for the Feel perspective")
-    if body.perspective in ("guide", "decor") and body.painting_id is None:
+    if body.perspective in ("guide", "decor", "similar") and body.painting_id is None:
         raise HTTPException(400, "Choose a painting for the guide")
 
     api_key = getenv("GEMINI_API_KEY")
@@ -48,6 +48,11 @@ def ask_paintings(body: GalleryQuestion, request: Request) -> dict:
         painting_context["selected_painting"] = public_painting(document)
 
     try:
+        if body.perspective == "similar":
+            return recommend_paintings(
+                paintings, request.app.state.semantic_vectors,
+                painting_context["selected_painting"], api_key,
+            )
         if body.perspective in ("guide", "decor"):
             return guide_painting(
                 painting_context["selected_painting"], question, api_key,
